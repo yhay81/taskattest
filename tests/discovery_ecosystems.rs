@@ -146,6 +146,38 @@ version = "0.1.0"
 }
 
 #[test]
+fn discovers_rust_checks_and_locks_only_supported_commands() {
+    let report = discover(&[
+        (
+            "Cargo.toml",
+            "[workspace]\nmembers = []\nresolver = \"2\"\n",
+        ),
+        ("Cargo.lock", "version = 3\n"),
+    ]);
+
+    assert_eq!(
+        check_ids(&report),
+        ["rust-build", "rust-format", "rust-lint", "rust-test"]
+    );
+    for check in report["checks"].as_array().expect("checks") {
+        let command = &check["command"];
+        assert_eq!(command["program"], "cargo");
+        let args = command["args"].as_array().expect("cargo arguments");
+        if check["id"] == "rust-format" {
+            assert_eq!(command["args"], serde_json::json!(["fmt", "--check"]));
+        } else {
+            assert!(
+                args.iter()
+                    .take_while(|arg| *arg != "--")
+                    .any(|arg| arg == "--locked"),
+                "expected --locked in cargo arguments for {}",
+                check["id"]
+            );
+        }
+    }
+}
+
+#[test]
 fn discovers_go_test_vet_and_build_checks() {
     let report = discover(&[("go.mod", "module example.invalid/fixture\n\ngo 1.23\n")]);
     assert_eq!(check_ids(&report), ["go-build", "go-test", "go-vet"]);
